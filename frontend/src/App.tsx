@@ -1,11 +1,12 @@
 import React, { useState } from "react";
+import { ExpensesView } from "./components/ExpensesView";
 import { RecurringBillsView } from "./components/RecurringBillsView";
 import { SavingsGoalsView } from "./components/SavingsGoalsView";
 
 type Tab = "expenses" | "bills" | "savings";
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("bills");
+  const [tab, setTab] = useState<Tab>("expenses");
   const [unpaidCount, setUnpaidCount] = useState(0);
 
   return (
@@ -17,22 +18,35 @@ export default function App() {
               ET
             </div>
             <div>
-              <h1 className="text-base font-semibold text-slate-900">Expense Tracker Lite</h1>
+              <h1 className="text-base font-semibold text-slate-900">
+                Expense Tracker Lite
+              </h1>
               <p className="text-xs text-slate-500">Zero-Auth Mode</p>
             </div>
           </div>
-          <nav className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
+          <nav
+            className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg"
+            aria-label="Primary Tabs"
+          >
             <button
               type="button"
               onClick={() => setTab("expenses")}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium ${tab === "expenses" ? "bg-white shadow-sm text-indigo-600" : "text-slate-600"}`}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                tab === "expenses"
+                  ? "bg-white shadow-sm text-indigo-600"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
               Expenses
             </button>
             <button
               type="button"
               onClick={() => setTab("bills")}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-1.5 ${tab === "bills" ? "bg-white shadow-sm text-indigo-600" : "text-slate-600"}`}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium flex items-center gap-1.5 transition ${
+                tab === "bills"
+                  ? "bg-white shadow-sm text-indigo-600"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
               Recurring Bills
               <span className="px-1.5 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800 font-semibold">
@@ -42,7 +56,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setTab("savings")}
-              className={`px-3 py-1.5 rounded-md text-sm font-medium ${tab === "savings" ? "bg-white shadow-sm text-indigo-600" : "text-slate-600"}`}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                tab === "savings"
+                  ? "bg-white shadow-sm text-indigo-600"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
               Savings Jars
             </button>
@@ -51,15 +69,10 @@ export default function App() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 py-6">
-        {tab === "expenses" && (
-          <section className="bg-white p-6 rounded-xl border border-slate-200">
-            <h2 className="text-xl font-bold text-slate-900">Expenses Overview</h2>
-            <p className="text-sm text-slate-500 mt-1">
-              Existing day-to-day expense module remains completely isolated from Recurring Bills and Savings Jars.
-            </p>
-          </section>
+        {tab === "expenses" && <ExpensesView />}
+        {tab === "bills" && (
+          <RecurringBillsView onUnpaidCountChange={setUnpaidCount} />
         )}
-        {tab === "bills" && <RecurringBillsView onUnpaidCountChange={setUnpaidCount} />}
         {tab === "savings" && <SavingsGoalsView />}
       </main>
     </div>
