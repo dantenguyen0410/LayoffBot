@@ -1,64 +1,53 @@
-import {
-  Expense,
-  ExpenseCategory,
-  ExpenseCreatePayload,
-  ExpenseDeleteResponse,
-  ExpenseListResponse,
-  ExpenseSummaryResponse,
-} from "../types/expense";
+import { RecurringBillCreatePayload, RecurringBillListResponse } from "../types/recurringBill";
+import { SavingsGoal, SavingsGoalCreatePayload, SavingsGoalListResponse } from "../types/savingsGoal";
 
 const API_BASE = "/api/v1";
 
-async function handleResponse<T>(resp: Response): Promise<T> {
-  if (!resp.ok) {
-    const text = await resp.text();
-    throw new Error(text || `Request failed with status ${resp.status}`);
-  }
-  return (await resp.json()) as T;
-}
-
-export async function fetchExpenses(params: {
-  year?: number;
-  month?: number;
-  category?: ExpenseCategory | "";
-}): Promise<ExpenseListResponse> {
-  const query = new URLSearchParams();
-  if (params.year) query.set("year", String(params.year));
-  if (params.month) query.set("month", String(params.month));
-  if (params.category) query.set("category", params.category);
-  const qs = query.toString();
-  const resp = await fetch(`${API_BASE}/expenses${qs ? `?${qs}` : ""}`);
-  return handleResponse<ExpenseListResponse>(resp);
-}
-
-export async function createExpense(
-  payload: ExpenseCreatePayload
-): Promise<Expense> {
-  const resp = await fetch(`${API_BASE}/expenses`, {
-    method: "POST",
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    ...init,
   });
-  return handleResponse<Expense>(resp);
+  if (!res.ok) {
+    let detail = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") {
+        detail = body.detail;
+      } else if (Array.isArray(body.detail) && body.detail[0]?.msg) {
+        detail = body.detail[0].msg;
+      }
+    } catch {
+      // keep default message
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
 }
 
-export async function deleteExpense(
-  expenseId: string
-): Promise<ExpenseDeleteResponse> {
-  const resp = await fetch(`${API_BASE}/expenses/${expenseId}`, {
-    method: "DELETE",
-  });
-  return handleResponse<ExpenseDeleteResponse>(resp);
-}
-
-export async function fetchMonthlySummary(
-  year: number,
-  month: number
-): Promise<ExpenseSummaryResponse> {
-  const query = new URLSearchParams({
-    year: String(year),
-    month: String(month),
-  });
-  const resp = await fetch(`${API_BASE}/expenses/summary?${query.toString()}`);
-  return handleResponse<ExpenseSummaryResponse>(resp);
-}
+export const apiClient = {
+  listRecurringBills: (month: string) =>
+    request<RecurringBillListResponse>(`/recurring-bills?month=${encodeURIComponent(month)}`),
+  createRecurringBill: (payload: RecurringBillCreatePayload) =>
+    request(`/recurring-bills`, { method: "POST", body: JSON.stringify(payload) }),
+  toggleBillPayment: (billId: string, month: string, isPaid: boolean) =>
+    request(`/recurring-bills/${billId}/payments/${month}`, {
+      method: "PUT",
+      body: JSON.stringify({ is_paid: isPaid }),
+    }),
+  deleteRecurringBill: (billId: string) =>
+    request(`/recurring-bills/${billId}`, { method: "DELETE" }),
+  listSavingsGoals: () => request<SavingsGoalListResponse>("/savings-goals"),
+  createSavingsGoal: (payload: SavingsGoalCreatePayload) =>
+    request<SavingsGoal>("/savings-goals", { method: "POST", body: JSON.stringify(payload) }),
+  depositSavings: (goalId: string, amount: number) =>
+    request<SavingsGoal>(`/savings-goals/${goalId}/deposit`, {
+      method: "POST",
+      body: JSON.stringify({ amount }),
+    }),
+  withdrawSavings: (goalId: string, amount: number) =>
+    request<SavingsGoal>(`/savings-goals/${goalId}/withdraw`, {
+      method: "POST",
+      body: JSON.stringify({ amount }),
+    }),
+};

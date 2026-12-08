@@ -1,128 +1,118 @@
-# Implementation Plan (GREENFIELD)
+# Implementation Plan (BROWNFIELD)
 
-Dependency-ordered implementation plan and documentation updates for Expense Tracker Lite, a greenfield zero-authentication Modular Monolith built with FastAPI, SQLAlchemy 2.0 (async), PostgreSQL 16, React 18 + TypeScript + Vite + TailwindCSS, TDD pytest suite, and multi-service Docker Compose.
+Brownfield implementation plan extending Expense Tracker Lite with two isolated, zero-authentication modules: Monthly Recurring Bills Checklist (/api/v1/recurring-bills) and Personal Savings Jars (/api/v1/savings-goals). Preserves existing /api/v1/expenses endpoints, database records, and test suites untouched while adding async PostgreSQL 16 persistence, Pydantic v2 Decimal validation, TDD pytest coverage, React 18 + TypeScript + TailwindCSS UI views, and updated multi-service Docker configuration.
 
 ## Architecture & Execution Notes
-- Zero-Authentication Alignment (BRD-002): Authentication gates are intentionally omitted so users land directly on the expense tracker without login or registration.
-- Monetary Precision (R1-01, R1-05): Amounts use PostgreSQL NUMERIC(12, 2) with CHECK (amount > 0) and Python Decimal in Pydantic v2 to prevent floating-point rounding errors.
-- Strict Layering: Backend separates FastAPI routers, service business logic, and async SQLAlchemy 2.0 repositories, with all endpoints prefixed under /api/v1.
-- Delete Safeguard (R1-04): DELETE /api/v1/expenses/{expense_id} returns the deleted record payload so the frontend can combine a confirmation modal with an Undo toast that re-creates the record if undone.
+- Strict Module Isolation (BRD-003, SRS-002, R1-04): Recurring bills and savings goals use dedicated tables (recurring_bills, recurring_bill_payments, savings_goals), routers, services, and repositories with zero foreign keys or shared state with the existing expenses module.
+- Zero-Authentication Consistency (SRS-004): Both new features are accessible immediately via top-level SPA navigation without login, matching the existing Expense Tracker Lite UX.
+- Financial Precision & Validation (R1-01, R1-02, R1-03): All monetary amounts use Python Decimal in Pydantic v2 schemas and NUMERIC(12, 2) with CHECK constraints in PostgreSQL 16; due days are constrained to integers 1-31.
+- Concurrency-Safe Withdrawals (R1-03): Savings goal withdrawals execute atomically with a conditional database update (WHERE saved_amount >= :amount) to guarantee non-negative balances under concurrent requests.
+- Per-Month Payment Tracking (R1-06): Monthly bill payment state is keyed by UNIQUE(bill_id, billing_month) in YYYY-MM format, defaulting to unpaid for months without a paid record.
 
 ## Ordered Implementation Tasks
 
 | Task ID | Layer | Effort | Title | Mapped Reqs | Target Files | Dependencies |
 |---|---|---|---|---|---|---|
-| TASK-001 | `core` | S | Initialize backend core config, async DB, and Alembic | SRS-002, SRS-003, BRD-002 | `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/database.py`, `backend/app/core/logging.py`, `backend/alembic.ini`, `backend/alembic/env.py` | - |
-| TASK-002 | `schema` | M | Define Expense ORM model, Alembic migration, and Pydantic schemas | FRD-001, FRD-002, FRD-003, FRD-004, R1-01, R1-02 | `backend/app/models/__init__.py`, `backend/app/models/expense.py`, `backend/app/schemas/__init__.py`, `backend/app/schemas/expense.py`, `backend/alembic/versions/0001_create_expenses_table.py` | TASK-001 |
-| TASK-003 | `test` | M | Author TDD pytest unit and API integration tests | R1-01, R1-02, R1-03, R1-04, R1-05, R1-06, UC-001, UC-002, UC-003 | `backend/tests/conftest.py`, `backend/tests/test_expense_service.py`, `backend/tests/test_expenses_api.py` | TASK-002 |
-| TASK-004 | `repository` | M | Implement async ExpenseRepository data access layer | SRS-002, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, R1-03, R1-04, R1-05 | `backend/app/repositories/__init__.py`, `backend/app/repositories/expense_repository.py` | TASK-002 |
-| TASK-005 | `service` | M | Implement ExpenseService business logic layer | BRD-001, BRD-003, FRD-001, FRD-003, FRD-004, R1-01, R1-02, R1-04, R1-05 | `backend/app/services/__init__.py`, `backend/app/services/expense_service.py` | TASK-004 |
-| TASK-006 | `api` | M | Implement FastAPI /api/v1 routers and application entrypoint | BRD-002, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, UC-001, UC-002, UC-003 | `backend/app/main.py`, `backend/app/api/__init__.py`, `backend/app/api/v1/__init__.py`, `backend/app/api/v1/health.py`, `backend/app/api/v1/expenses.py` | TASK-003, TASK-005 |
-| TASK-007 | `frontend` | L | Build React 18 + TypeScript + Vite + TailwindCSS SPA | BRD-001, BRD-002, BRD-003, SRS-001, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, FRD-006, UC-001, UC-002, UC-003, R1-01, R1-02, R1-03, R1-04, R1-05, R1-06 | `frontend/package.json`, `frontend/tsconfig.json`, `frontend/vite.config.ts`, `frontend/tailwind.config.js`, `frontend/index.html`, `frontend/src/main.tsx`, `frontend/src/index.css`, `frontend/src/types/expense.ts`, `frontend/src/api/client.ts`, `frontend/src/components/QuickAddForm.tsx`, `frontend/src/components/MonthlySummary.tsx`, `frontend/src/components/FilterBar.tsx`, `frontend/src/components/ExpenseList.tsx`, `frontend/src/components/DeleteSafeguard.tsx`, `frontend/src/App.tsx` | TASK-006 |
-| TASK-008 | `devops` | M | Configure multi-service Dockerization and local environment | SRS-002, SRS-003 | `Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `requirements.txt`, `.env.example` | TASK-006, TASK-007 |
+| TASK-001 | `core` | M | Add Async PostgreSQL Database Setup and DDL Initialization | SRS-001, SRS-002, R1-01, R1-02, R1-03, R1-04 | `app/core/database.py`, `app/core/config.py`, `app/main.py` | - |
+| TASK-002 | `schema` | S | Define Pydantic v2 Schemas for Recurring Bills and Savings Goals | SRS-002, SRS-003, FRD-001, FRD-002, FRD-004, FRD-005, R1-01, R1-02, R1-05 | `app/schemas/recurring_bill.py`, `app/schemas/savings_goal.py`, `app/schemas/__init__.py` | TASK-001 |
+| TASK-003 | `test` | M | Author TDD Pytest Suite for Bills, Savings, and Expense Isolation | BRD-003, SRS-001, SRS-002, SRS-003, UC-001, UC-002, UC-003, UC-004, R1-01, R1-02, R1-03, R1-04, R1-05, R1-06 | `tests/test_recurring_bills_api.py`, `tests/test_savings_goals_api.py` | TASK-002 |
+| TASK-004 | `repository` | M | Implement Async Repositories for Recurring Bills and Savings Goals | SRS-001, SRS-002, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, R1-03, R1-04, R1-06 | `app/repositories/recurring_bill_repository.py`, `app/repositories/savings_goal_repository.py`, `app/repositories/__init__.py` | TASK-001, TASK-002 |
+| TASK-005 | `service` | M | Implement Business Logic Services for Recurring Bills and Savings Goals | BRD-001, BRD-002, SRS-003, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, R1-01, R1-03, R1-05, R1-06 | `app/services/recurring_bill_service.py`, `app/services/savings_goal_service.py`, `app/services/__init__.py` | TASK-004 |
+| TASK-006 | `api` | M | Expose FastAPI v1 Routers for Recurring Bills and Savings Goals | BRD-001, BRD-002, BRD-003, SRS-002, SRS-003, FRD-001, FRD-002, FRD-003, FRD-004, FRD-005, UC-001, UC-002, UC-003, UC-004 | `app/api/v1/recurring_bills.py`, `app/api/v1/savings_goals.py`, `app/api/v1/__init__.py`, `app/main.py` | TASK-003, TASK-005 |
+| TASK-007 | `frontend` | M | Extend Frontend API Client, Types, and Zero-Auth Navigation Shell | BRD-003, SRS-003, SRS-004, R1-04 | `frontend/package.json`, `frontend/src/types/recurringBill.ts`, `frontend/src/types/savingsGoal.ts`, `frontend/src/api/client.ts`, `frontend/src/App.tsx` | TASK-006 |
+| TASK-008 | `frontend` | M | Build Monthly Recurring Bills Checklist UI Components | BRD-001, SRS-001, SRS-003, FRD-001, FRD-002, FRD-003, UC-001, UC-002, R1-01, R1-02, R1-06 | `frontend/src/components/RecurringBillsView.tsx`, `frontend/src/components/RecurringBillForm.tsx`, `frontend/src/components/RecurringBillList.tsx` | TASK-007 |
+| TASK-009 | `frontend` | M | Build Personal Savings Jars UI Components | BRD-002, SRS-001, SRS-003, FRD-004, FRD-005, UC-003, UC-004, R1-01, R1-03, R1-05 | `frontend/src/components/SavingsGoalsView.tsx`, `frontend/src/components/SavingsGoalForm.tsx`, `frontend/src/components/SavingsGoalCard.tsx` | TASK-007 |
+| TASK-010 | `devops` | S | Update Dependencies, Environment Template, and Multi-Service Docker Setup | SRS-001, SRS-002 | `requirements.txt`, `.env.example`, `Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml` | TASK-006, TASK-008, TASK-009 |
 
-### TASK-001: Initialize backend core config, async DB, and Alembic
-- **Layer:** `core` | **Effort:** S
-- **Description:** Set up the FastAPI backend core package with Pydantic Settings configuration (DATABASE_URL, CORS_ORIGINS, LOG_LEVEL), async SQLAlchemy 2.0 engine and session factory, structured JSON logging, and Alembic migration environment.
-- **Target Files:** `backend/app/__init__.py`, `backend/app/core/config.py`, `backend/app/core/database.py`, `backend/app/core/logging.py`, `backend/alembic.ini`, `backend/alembic/env.py`
-- **Acceptance Criteria:** Async SQLAlchemy engine connects to PostgreSQL 16 via DATABASE_URL, get_db dependency yields AsyncSession cleanly, and Alembic env.py imports Base metadata for migrations.
+### TASK-001: Add Async PostgreSQL Database Setup and DDL Initialization
+- **Layer:** `core` | **Effort:** M
+- **Description:** Configure SQLAlchemy 2.0 async engine and session dependency in app/core/database.py using DATABASE_URL from app/core/config.py, and define the isolated PostgreSQL 16 DDL/ORM models for recurring_bills, recurring_bill_payments, and savings_goals with all CHECK and UNIQUE constraints. Wire startup table initialization cleanly in app/main.py without altering existing expenses initialization.
+- **Target Files:** `app/core/database.py`, `app/core/config.py`, `app/main.py`
+- **Acceptance Criteria:** Async SQLAlchemy engine connects to PostgreSQL 16 via DATABASE_URL; recurring_bills, recurring_bill_payments (with uq_bill_month and idx_recurring_bill_payments_month), and savings_goals tables are created with exact CHECK constraints; existing expenses table and /api/v1/health endpoint remain unaffected.
 
-### TASK-002: Define Expense ORM model, Alembic migration, and Pydantic schemas
-- **Layer:** `schema` | **Effort:** M
-- **Description:** Create the SQLAlchemy Expense model matching the approved DDL (UUID PK, NUMERIC(12,2) amount > 0, category CHECK constraint, expense_date default CURRENT_DATE, note, created_at, and composite indexes), author the initial Alembic migration, and define Pydantic v2 schemas for create, list, delete, health, and monthly summary payloads.
-- **Target Files:** `backend/app/models/__init__.py`, `backend/app/models/expense.py`, `backend/app/schemas/__init__.py`, `backend/app/schemas/expense.py`, `backend/alembic/versions/0001_create_expenses_table.py`
-- **Acceptance Criteria:** Pydantic ExpenseCreate rejects amount <= 0 and invalid categories, defaults note to empty string and expense_date to today; Alembic upgrade head creates the expenses table with CHECK constraints and both composite indexes.
+### TASK-002: Define Pydantic v2 Schemas for Recurring Bills and Savings Goals
+- **Layer:** `schema` | **Effort:** S
+- **Description:** Create strict Pydantic v2 request and response schemas using Decimal for monetary fields (expected_amount > 0, target_amount > 0, amount > 0), integer bounds (1 <= due_day <= 31), YYYY-MM month regex validation, and computed savings progress fields (remaining_amount, progress_percentage).
+- **Target Files:** `app/schemas/recurring_bill.py`, `app/schemas/savings_goal.py`, `app/schemas/__init__.py`
+- **Acceptance Criteria:** Pydantic v2 schemas reject non-positive amounts, blank names, invalid YYYY-MM strings, and due_day values outside 1-31 with descriptive validation errors; response schemas serialize Decimal values cleanly as strings matching the OpenAPI contract.
 
-### TASK-003: Author TDD pytest unit and API integration tests
+### TASK-003: Author TDD Pytest Suite for Bills, Savings, and Expense Isolation
 - **Layer:** `test` | **Effort:** M
-- **Description:** Write test-first pytest unit and async API integration tests covering positive amount validation (R1-01), default date and supported categories with optional note (R1-02), newest-first ordering (R1-03), permanent deletion returning deleted payload (R1-04), real-time monthly and category total accuracy (R1-05), and empty-result filtering (R1-06).
-- **Target Files:** `backend/tests/conftest.py`, `backend/tests/test_expense_service.py`, `backend/tests/test_expenses_api.py`
-- **Acceptance Criteria:** Pytest suite defines isolated async test fixtures and assertions for all /api/v1 endpoints and business rules R1-01 through R1-06, ready to pass once repository, service, and router layers are implemented.
+- **Description:** Write test-first pytest integration and unit tests covering all recurring bill endpoints (create, list by YYYY-MM, toggle paid/unpaid across independent months, unpaid_count recalculation, delete), all savings goal endpoints (create, list, deposit, valid withdraw, over-withdrawal 400/422 rejection, progress_percentage and remaining_amount calculation), validation edge cases (R1-01, R1-02, R1-03), and an explicit isolation test verifying existing /api/v1/expenses records and totals remain 100% unchanged.
+- **Target Files:** `tests/test_recurring_bills_api.py`, `tests/test_savings_goals_api.py`
+- **Acceptance Criteria:** Pytest suites cover all positive and negative acceptance criteria for recurring bills, savings goals, and R1-04 expense isolation; tests initially fail prior to service/API implementation and pass 100% alongside untouched tests/test_api.py once implemented.
 
-### TASK-004: Implement async ExpenseRepository data access layer
+### TASK-004: Implement Async Repositories for Recurring Bills and Savings Goals
 - **Layer:** `repository` | **Effort:** M
-- **Description:** Implement ExpenseRepository using SQLAlchemy 2.0 async queries for inserting expenses, listing with optional year/month/category filters ordered by (expense_date DESC, created_at DESC), deleting by UUID while returning the deleted row, and aggregating monthly totals and per-category subtotals.
-- **Target Files:** `backend/app/repositories/__init__.py`, `backend/app/repositories/expense_repository.py`
-- **Acceptance Criteria:** Repository methods persist and query expenses asynchronously, enforce newest-first ordering, filter accurately by year, month, and category, and return exact Decimal sums per category.
+- **Description:** Implement isolated SQLAlchemy 2.0 async repository classes for recurring_bills/recurring_bill_payments (CRUD, LEFT JOIN by billing_month, upsert payment status, cascade delete) and savings_goals (create, list, atomic deposit, conditional atomic withdrawal WHERE saved_amount >= :amount to prevent negative balances).
+- **Target Files:** `app/repositories/recurring_bill_repository.py`, `app/repositories/savings_goal_repository.py`, `app/repositories/__init__.py`
+- **Acceptance Criteria:** Repositories persist and retrieve records exclusively from recurring_bills, recurring_bill_payments, and savings_goals; conditional withdrawal returns None/raises domain error if saved_amount < withdrawal_amount without mutating the row.
 
-### TASK-005: Implement ExpenseService business logic layer
+### TASK-005: Implement Business Logic Services for Recurring Bills and Savings Goals
 - **Layer:** `service` | **Effort:** M
-- **Description:** Build ExpenseService to orchestrate repository calls, enforce positive Decimal validation, apply default local today's date when omitted, handle 404 not-found errors on deletion, and normalize category_totals so all four categories (Food & Dining, Transport, Shopping, Other) always appear with exact two-decimal totals and counts.
-- **Target Files:** `backend/app/services/__init__.py`, `backend/app/services/expense_service.py`
-- **Acceptance Criteria:** All unit tests in test_expense_service.py pass, ensuring exact Decimal arithmetic, complete 4-category summary breakdown even when a category has zero spend, and clean domain error handling.
+- **Description:** Implement RecurringBillService (defaulting month to current YYYY-MM, computing unpaid_count per month, validating month format and bill existence) and SavingsGoalService (computing remaining_amount = max(0, target - saved) and progress_percentage = min(100, round((saved / target) * 100, 2)), enforcing positive amounts and non-negative balance invariants).
+- **Target Files:** `app/services/recurring_bill_service.py`, `app/services/savings_goal_service.py`, `app/services/__init__.py`
+- **Acceptance Criteria:** Services accurately compute unpaid_count per month and savings progress metrics (e.g., 250/1000 -> remaining 750, progress 25%; >= target -> remaining 0, progress 100%); over-withdrawal raises a clear domain error translated to HTTP 400/422.
 
-### TASK-006: Implement FastAPI /api/v1 routers and application entrypoint
+### TASK-006: Expose FastAPI v1 Routers for Recurring Bills and Savings Goals
 - **Layer:** `api` | **Effort:** M
-- **Description:** Create the FastAPI application with CORS middleware, request logging middleware, OpenAPI 3.1 metadata, and /api/v1 routers for GET /api/v1/health, GET /api/v1/expenses, POST /api/v1/expenses, DELETE /api/v1/expenses/{expense_id}, and GET /api/v1/expenses/summary.
-- **Target Files:** `backend/app/main.py`, `backend/app/api/__init__.py`, `backend/app/api/v1/__init__.py`, `backend/app/api/v1/health.py`, `backend/app/api/v1/expenses.py`
-- **Acceptance Criteria:** All pytest unit and API integration tests pass, OpenAPI schema is served at /openapi.json, and all /api/v1 endpoints match the HLD contracts with zero authentication gates.
+- **Description:** Create FastAPI routers for /api/v1/recurring-bills (GET, POST, PUT /{bill_id}/payments/{month}, DELETE /{bill_id}) and /api/v1/savings-goals (GET, POST, POST /{goal_id}/deposit, POST /{goal_id}/withdraw) with structured logging via app/core/logging.py and register them in app/api/v1/__init__.py and app/main.py.
+- **Target Files:** `app/api/v1/recurring_bills.py`, `app/api/v1/savings_goals.py`, `app/api/v1/__init__.py`, `app/main.py`
+- **Acceptance Criteria:** All 8 new REST endpoints match the approved OpenAPI contract; invalid inputs and over-withdrawals return HTTP 400/422 with clear JSON detail messages; pytest passes all tests in tests/test_api.py, tests/test_recurring_bills_api.py, and tests/test_savings_goals_api.py.
 
-### TASK-007: Build React 18 + TypeScript + Vite + TailwindCSS SPA
-- **Layer:** `frontend` | **Effort:** L
-- **Description:** Scaffold and implement the responsive Expense Tracker Lite frontend with typed API client, SCR-001 (2-to-3-tap Quick-Add Form defaulting date to today, amount > 0 validation, 4 categories, optional note; Category and Month/Year Filter Bar; Newest-First Expense List with Friendly Empty State), SCR-002 (Monthly Total KPI & interactive Category Breakdown cards), and SCR-003 (Delete Confirmation Modal and Undo Toast).
-- **Target Files:** `frontend/package.json`, `frontend/tsconfig.json`, `frontend/vite.config.ts`, `frontend/tailwind.config.js`, `frontend/index.html`, `frontend/src/main.tsx`, `frontend/src/index.css`, `frontend/src/types/expense.ts`, `frontend/src/api/client.ts`, `frontend/src/components/QuickAddForm.tsx`, `frontend/src/components/MonthlySummary.tsx`, `frontend/src/components/FilterBar.tsx`, `frontend/src/components/ExpenseList.tsx`, `frontend/src/components/DeleteSafeguard.tsx`, `frontend/src/App.tsx`
-- **Acceptance Criteria:** TypeScript compiles cleanly and Vite builds without errors; UI renders cleanly on mobile and desktop viewports with zero auth, real-time summary updates on add/delete, working category and month/year filters, friendly empty state, and delete confirmation plus undo toast.
+### TASK-007: Extend Frontend API Client, Types, and Zero-Auth Navigation Shell
+- **Layer:** `frontend` | **Effort:** M
+- **Description:** Add TypeScript interfaces for recurring bills and savings goals, extend frontend/src/api/client.ts with typed async methods and standardized HTTP 400/422 error parsing for /api/v1/recurring-bills and /api/v1/savings-goals, and update frontend/src/App.tsx with a clean, responsive, zero-authentication top navigation bar switching between Expenses, Monthly Bills, and Savings Jars while keeping existing expense components intact.
+- **Target Files:** `frontend/package.json`, `frontend/src/types/recurringBill.ts`, `frontend/src/types/savingsGoal.ts`, `frontend/src/api/client.ts`, `frontend/src/App.tsx`
+- **Acceptance Criteria:** TypeScript compiles cleanly with zero errors; users can switch between Expenses Overview, Monthly Bills Checklist, and Personal Savings Jars without authentication; existing expense view behavior is completely unchanged.
 
-### TASK-008: Configure multi-service Dockerization and local environment
-- **Layer:** `devops` | **Effort:** M
-- **Description:** Create backend Dockerfile (running Alembic migrations and Uvicorn), frontend multi-stage Dockerfile (Vite build + Nginx with /api/v1 reverse proxy), docker-compose.yml orchestrating PostgreSQL 16, FastAPI backend, and React frontend with healthchecks, plus requirements.txt and .env.example.
-- **Target Files:** `Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`, `requirements.txt`, `.env.example`
-- **Acceptance Criteria:** Running docker compose up --build starts PostgreSQL 16, applies Alembic migrations, serves FastAPI at /api/v1/health, and serves the React SPA with persistent data across container restarts.
+### TASK-008: Build Monthly Recurring Bills Checklist UI Components
+- **Layer:** `frontend` | **Effort:** M
+- **Description:** Implement the Recurring Bills UI module with a YYYY-MM month selector (defaulting to current month), live unpaid bill count badge, Add Recurring Bill form with inline validation (name, expected amount > 0, due day 1-31), and bill checklist rows with per-month paid/unpaid toggle checkboxes and remove buttons.
+- **Target Files:** `frontend/src/components/RecurringBillsView.tsx`, `frontend/src/components/RecurringBillForm.tsx`, `frontend/src/components/RecurringBillList.tsx`
+- **Acceptance Criteria:** Users can add bills, switch months, toggle paid/unpaid status with immediate unpaid count updates, and delete bills; invalid inputs show clear inline alerts; all state persists across browser refresh.
+
+### TASK-009: Build Personal Savings Jars UI Components
+- **Layer:** `frontend` | **Effort:** M
+- **Description:** Implement the Personal Savings Jars UI module with a Create Savings Goal form (name, target amount > 0, optional target date), savings jar cards displaying saved total, remaining amount, target date, and visual progress percentage bar, and inline deposit/withdraw controls with clear inline error alerts for invalid amounts or over-withdrawals.
+- **Target Files:** `frontend/src/components/SavingsGoalsView.tsx`, `frontend/src/components/SavingsGoalForm.tsx`, `frontend/src/components/SavingsGoalCard.tsx`
+- **Acceptance Criteria:** Users can create savings goals, deposit funds, and withdraw funds with immediate updates to saved balance, remaining amount, and progress bar; over-withdrawals display a clear error message without altering balance; state persists across refresh.
+
+### TASK-010: Update Dependencies, Environment Template, and Multi-Service Docker Setup
+- **Layer:** `devops` | **Effort:** S
+- **Description:** Add SQLAlchemy 2.0 (async) and asyncpg to requirements.txt, verify .env.example includes DATABASE_URL and PostgreSQL variables, and verify Dockerfile, frontend/Dockerfile, and docker-compose.yml build and run all three services (db, api, frontend) cleanly with health checks and proxy routing for the new /api/v1 endpoints.
+- **Target Files:** `requirements.txt`, `.env.example`, `Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`
+- **Acceptance Criteria:** docker-compose build and up start db (PostgreSQL 16), api (FastAPI), and frontend (Nginx + React 18) cleanly; all /api/v1/expenses, /api/v1/recurring-bills, and /api/v1/savings-goals endpoints are reachable and persist data in the pgdata volume.
 
 ## Documentation Updates
 
-### [CREATE] `README.md`
-Project overview, architecture summary, quickstart instructions with Docker Compose and local dev setup, API endpoint reference, and test execution commands.
+### [UPDATE] `docs/architecture_decisions.md`
+Add ADR-002 documenting the isolated modular monolith extension for Monthly Recurring Bills Checklist and Personal Savings Jars, zero-auth alignment, and concurrency-safe withdrawal invariants.
 
 ```markdown
-# Expense Tracker Lite
-
-A lightweight, zero-authentication personal expense tracker built with **React 18 + TypeScript + Vite + TailwindCSS**, **FastAPI + Pydantic v2 + SQLAlchemy 2.0 (async)**, and **PostgreSQL 16**.
-
-## Features
-- **Zero-Friction Access:** Open and start tracking immediately—no login or accounts required.
-- **Quick-Add Expense Form:** Log expenses in 2–3 taps with positive amount validation, 4 categories (`Food & Dining`, `Transport`, `Shopping`, `Other`), today's date pre-filled, and optional notes.
-- **Real-Time Monthly & Category Summary:** Instant monthly total and per-category breakdown.
-- **Newest-First List & Filters:** Filter by category and month/year with friendly empty-state messaging.
-- **Accidental Deletion Safeguard:** Confirmation modal plus Undo toast with durable PostgreSQL persistence.
-
-## Quickstart (Docker Compose)
-```bash
-cp .env.example .env
-docker compose up --build
-```
-- Frontend: `http://localhost:3000`
-- Backend API & OpenAPI Docs: `http://localhost:8000/docs`
-
-## Running Tests
-```bash
-pytest backend/tests
-```
+## ADR-002: Isolated Modules for Monthly Recurring Bills and Personal Savings Jars
+- **Status:** Accepted
+- **Context:** Users requested a Monthly Recurring Bills Checklist and Personal Savings Jars within Expense Tracker Lite without affecting existing day-to-day expense tracking or introducing authentication friction.
+- **Decision:** Add two standalone vertical slices (`/api/v1/recurring-bills` and `/api/v1/savings-goals`) backed by dedicated PostgreSQL 16 tables (`recurring_bills`, `recurring_bill_payments`, `savings_goals`) with zero foreign keys or shared repository logic with `expenses`. Enforce `Decimal` / `NUMERIC(12, 2)` precision, `CHECK` constraints (`expected_amount > 0`, `target_amount > 0`, `saved_amount >= 0`, `due_day BETWEEN 1 AND 31`), and atomic conditional SQL updates for withdrawals.
+- **Consequences:** Existing expense endpoints and tests remain 100% isolated and unaffected; per-month bill payment status scales cleanly via `UNIQUE(bill_id, billing_month)`.
 ```
 
-### [CREATE] `docs/architecture_decisions.md`
-Architecture Decision Records documenting the Modular Monolith stack, intentional omission of authentication per BRD-002, Decimal/NUMERIC monetary precision, and delete-with-undo workflow.
+### [UPDATE] `README.md`
+Document the new Monthly Recurring Bills Checklist and Personal Savings Jars features, API endpoints, and updated local/Docker setup instructions.
 
 ```markdown
-# Architecture Decision Records (ADRs)
+## New Features
+- **Monthly Recurring Bills Checklist (BRD-001, FRD-001..003):** Track fixed monthly bills with expected amount (> 0) and due day (1-31), toggle paid/unpaid status per `YYYY-MM` month, view live unpaid bill counts, and remove obsolete bills.
+- **Personal Savings Jars (BRD-002, FRD-004..005):** Create savings goals with target amounts (> 0) and optional target dates, deposit or withdraw funds with over-withdrawal protection, and track remaining amount and progress percentage.
+- **Complete Isolation (BRD-003, R1-04):** Recurring bills and savings jars are stored in dedicated PostgreSQL tables and never modify existing expense records or monthly expense summaries.
 
-## ADR-001: Modular Monolith with FastAPI, SQLAlchemy 2.0 Async, and React 18 + Vite
-- **Status:** Accepted
-- **Context:** Expense Tracker Lite requires fast local setup, strict validation, and responsive mobile/desktop UX.
-- **Decision:** Use Python 3.12+ FastAPI with strict Router/Service/Repository separation, PostgreSQL 16 via async SQLAlchemy 2.0 + Alembic, and React 18 + TypeScript + Vite + TailwindCSS.
-
-## ADR-002: Zero-Authentication Access (BRD-002)
-- **Status:** Accepted
-- **Context:** BRD-002 mandates immediate access without accounts, logins, or passwords.
-- **Decision:** Omit JWT authentication gates so users land directly on the expense tracker.
-
-## ADR-003: Exact Monetary Precision (R1-01, R1-05)
-- **Status:** Accepted
-- **Context:** Monthly and category totals must be exact without floating-point drift.
-- **Decision:** Store amounts as PostgreSQL `NUMERIC(12, 2)` with `CHECK (amount > 0)` and validate with Python `Decimal` in Pydantic v2.
-
-## ADR-004: Accidental Deletion Safeguard (R1-04)
-- **Status:** Accepted
-- **Context:** Users must be protected from accidental deletions while finalized deletions persist across reloads.
-- **Decision:** `DELETE /api/v1/expenses/{expense_id}` permanently deletes the record and returns its payload, enabling a frontend confirmation modal plus Undo toast that re-posts the record if undone.
+## Additional API Endpoints
+- `GET /api/v1/recurring-bills?month=YYYY-MM` — List bills with per-month payment status and `unpaid_count`
+- `POST /api/v1/recurring-bills` — Create a recurring bill
+- `PUT /api/v1/recurring-bills/{bill_id}/payments/{month}` — Toggle paid/unpaid status for a month
+- `DELETE /api/v1/recurring-bills/{bill_id}` — Remove a recurring bill
+- `GET /api/v1/savings-goals` — List savings goals with `remaining_amount` and `progress_percentage`
+- `POST /api/v1/savings-goals` — Create a savings goal
+- `POST /api/v1/savings-goals/{goal_id}/deposit` — Deposit funds
+- `POST /api/v1/savings-goals/{goal_id}/withdraw` — Withdraw funds (blocks over-withdrawal)
 ```

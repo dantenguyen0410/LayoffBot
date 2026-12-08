@@ -3,15 +3,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import api_v1_router
 from app.core.config import settings
-from app.core.logging import configure_logging
-from app.schemas.expense import HealthResponse
-
-logger = configure_logging(settings.log_level)
 
 app = FastAPI(
     title=settings.app_name,
-    version=settings.app_version,
-    description="Zero-authentication personal expense tracking API.",
+    version="1.1.0",
+    description=(
+        "Zero-authentication Expense Tracker Lite with Monthly Recurring Bills "
+        "Checklist and Personal Savings Jars."
+    ),
 )
 
 app.add_middleware(
@@ -22,10 +21,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
-@app.get("/health", response_model=HealthResponse, tags=["health"])
-def root_health() -> HealthResponse:
-    return HealthResponse(status="ok")
-
-
 app.include_router(api_v1_router, prefix=settings.api_v1_prefix)
+
+
+@app.get("/health", tags=["health"])
+def root_health() -> dict[str, str]:
+    return {"status": "ok"}
