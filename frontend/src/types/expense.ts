@@ -4,12 +4,12 @@ export type ExpenseCategory =
   | "Shopping"
   | "Other";
 
-export const EXPENSE_CATEGORIES: ExpenseCategory[] = [
+export const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
   "Food & Dining",
   "Transport",
   "Shopping",
   "Other",
-];
+] as const;
 
 export interface Expense {
   id: string;
@@ -23,8 +23,8 @@ export interface Expense {
 export interface ExpenseCreatePayload {
   amount: number;
   category: ExpenseCategory;
-  expense_date?: string;
-  note?: string;
+  expense_date: string;
+  note: string;
 }
 
 export interface ExpenseListResponse {
@@ -32,28 +32,20 @@ export interface ExpenseListResponse {
   total_count: number;
 }
 
-export interface CategoryTotal {
-  category: ExpenseCategory;
-  total: string;
-  count: number;
+export interface ExpenseDeleteResponse {
+  deleted: boolean;
+  id: string;
 }
 
 export interface ExpenseSummaryResponse {
-  year: number;
   month: number;
-  monthly_total: string;
-  category_totals: CategoryTotal[];
+  year: number;
+  total_amount: string;
+  by_category: Record<ExpenseCategory, string>;
 }
 
-export interface DeletedExpensePayload {
-  id: string;
-  amount: string;
-  category: ExpenseCategory;
-  expense_date: string;
-  note: string;
-}
-
-export interface ExpenseDeleteResponse {
-  deleted: boolean;
-  expense: DeletedExpensePayload;
+export interface ExpenseFilters {
+  category: ExpenseCategory | "All";
+  month: number;
+  year: number;
 }
