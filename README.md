@@ -1,29 +1,22 @@
 # Expense Tracker Lite
 
-A lightweight, zero-authentication personal expense tracker built with **React 18 + TypeScript + Vite + TailwindCSS**, **Python 3.12 + FastAPI + Pydantic v2**, and **PostgreSQL 16**.
+A lightweight, zero-authentication personal finance tracker built with **React 18 + TypeScript + Vite + TailwindCSS**, **Python 3.12 + FastAPI + Pydantic v2**, and **PostgreSQL 16**.
 
 ## Framework Selection Rationale
 - **Backend (Python FastAPI + Pydantic v2):** Enforces strict `Decimal` validation (`amount > 0`), provides automatic OpenAPI 3.1 documentation, and cleanly separates Router, Service, and Repository layers.
 - **Frontend (React 18 + Vite + TypeScript + TailwindCSS):** Delivers a fast, responsive mobile/desktop SPA with zero-friction load times and type-safe API integration.
 
-## Features
-- **Zero-Friction Access (BRD-002):** Open and start tracking immediately with no login or accounts required.
-- **Quick-Add Expense Form (R1-01, R1-02):** Log expenses in 2-3 taps with positive amount validation, 4 categories (`Food & Dining`, `Transport`, `Shopping`, `Other`), today's date pre-filled, and optional notes.
-- **Real-Time Monthly & Category Summary (R1-05):** Instant monthly total and per-category breakdown.
-- **Newest-First List & Filters (R1-03, R1-06):** Filter by category and month/year with friendly empty-state messaging.
-- **Accidental Deletion Safeguard (R1-04):** Confirmation modal plus Undo toast.
+## New Features
+- **Monthly Recurring Bills Checklist (BRD-001, FRD-001..003):** Track fixed monthly bills with expected amount (> 0) and due day (1-31), toggle paid/unpaid status per `YYYY-MM` month, view live unpaid bill counts, and remove obsolete bills.
+- **Personal Savings Jars (BRD-002, FRD-004..005):** Create savings goals with target amounts (> 0) and optional target dates, deposit or withdraw funds with over-withdrawal protection, and track remaining amount and progress percentage.
+- **Complete Isolation (BRD-003, R1-04):** Recurring bills and savings jars are stored in dedicated tables and never modify existing expense records or monthly expense summaries.
 
-## Quickstart (Docker Compose)
-```bash
-cp .env.example .env
-docker compose up --build
-```
-- Frontend: `http://localhost:3000`
-- Backend API & OpenAPI Docs: `http://localhost:8000/docs`
-
-## Local Development & Tests
-```bash
-pip install -r requirements.txt
-pytest -q
-uvicorn app.main:app --reload
-```
+## Additional API Endpoints
+- `GET /api/v1/recurring-bills?month=YYYY-MM` — List bills with per-month payment status and `unpaid_count`
+- `POST /api/v1/recurring-bills` — Create a recurring bill
+- `PUT /api/v1/recurring-bills/{bill_id}/payments/{month}` — Toggle paid/unpaid status for a month
+- `DELETE /api/v1/recurring-bills/{bill_id}` — Remove a recurring bill
+- `GET /api/v1/savings-goals` — List savings goals with `remaining_amount` and `progress_percentage`
+- `POST /api/v1/savings-goals` — Create a savings goal
+- `POST /api/v1/savings-goals/{goal_id}/deposit` — Deposit funds
+- `POST /api/v1/savings-goals/{goal_id}/withdraw` — Withdraw funds (blocks over-withdrawal)
